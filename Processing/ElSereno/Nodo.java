@@ -5,8 +5,8 @@ final class Nodo {
 
     // Cada objeto conserva sus propios campos; el ID queda fijo al construirlo.
     final int id;
-    boolean enLinea;
-    boolean recibido;
+    boolean enLinea; // Hay una medición aceptada reciente mientras la base está conectada.
+    boolean recibido; // Ya llegó alguna medición aceptada desde que abrió Processing.
     boolean frio;
     boolean humedadAlta;
     long ultimaLectura;

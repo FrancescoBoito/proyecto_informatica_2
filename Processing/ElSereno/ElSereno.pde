@@ -10,7 +10,8 @@ import java.util.Locale;
 import javax.sound.sampled.*;
 
 // final fija constantes; int es entero, boolean vale true/false y long admite
-// intervalos grandes. El estado del USB se maneja aparte del LoRa de cada nodo.
+// intervalos grandes. El estado del USB y la vigencia de las mediciones
+// se controlan por separado; la base no informa aquí cada resultado LoRa.
 final int DESCONEXION = 0, ESPERA = 1, MONITOREO = 2;
 final int PLAZO_CONFIG = 4000;
 int estado = DESCONEXION;

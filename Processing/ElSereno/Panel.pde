@@ -72,8 +72,8 @@ void dibujarNodo(Nodo nodo, int x, int y, String sensores) {
   fill(206, 223, 231);
   String estadoNodo = "Esperando primera lectura";
   if (estado != MONITOREO) estadoNodo = "Sin conexión con la base";
-  else if (nodo.enLinea) estadoNodo = "En línea · RSSI " + nodo.rssi + " dBm";
-  else if (nodo.recibido) estadoNodo = "Sin señal LoRa";
+  else if (nodo.enLinea) estadoNodo = "Medición reciente · RSSI " + nodo.rssi + " dBm";
+  else if (nodo.recibido) estadoNodo = "Sin mediciones válidas recientes";
   text(estadoNodo, x + 18, y + 51);
 
   // Las cifras instantáneas solo se ven mientras llegan datos recientes.

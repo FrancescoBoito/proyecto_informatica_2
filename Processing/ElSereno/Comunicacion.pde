@@ -143,7 +143,7 @@ void verBase(long ahora, boolean reinicio) {
   enviarLimites(limiteFrio, limiteHumedad);
 }
 
-// Controla plazos. La pérdida de USB y la pérdida LoRa se registran por separado.
+// Controla por separado los mensajes USB de la base y la llegada de mediciones.
 void vigilarEnlaces(long ahora) {
   if (estado == DESCONEXION) return;
   // ESTADO_BASE llega cada 3 s; 15 s sin mensaje señalan pérdida de la base.
@@ -164,10 +164,13 @@ void vigilarEnlaces(long ahora) {
     aviso = "La base no confirmó los límites. Podés volver a enviarlos.";
   }
   for (Nodo nodo : nodos) {
-    // Cada nodo tiene su propio plazo de 15 s para distinguir pérdida LoRa.
+    // Cada nodo tiene 15 s desde su última medición aceptada. Processing no
+    // recibe el resultado de cada turno LoRa: una falta de datos no prueba
+    // que haya fallado la radio.
     if (nodo.enLinea && ahora - nodo.ultimaLectura >= Nodo.VIGENCIA_MS) {
       nodo.enLinea = false;
-      evento(nodo.id, "NODO_SIN_SENAL", "No se recibió durante 15 s");
+      evento(nodo.id, "SIN_MEDICIONES_RECIENTES",
+             "Sin mediciones válidas durante 15 s");
     }
   }
 }
@@ -219,7 +222,8 @@ void confirmarLimites(String[] campos) {
 void guardarPaquete(Nodo nodo, long ahora, String secuencia,
                    float tDht, float humedad, float tBmp, float presion, int rssi) {
   if (!nodo.enLinea) {
-    evento(nodo.id, nodo.recibido ? "NODO_RECUPERADO" : "NODO_EN_LINEA", "Se recibió una medición");
+    evento(nodo.id, nodo.recibido ? "MEDICIONES_REANUDADAS" : "MEDICION_INICIAL",
+           "Se recibió una medición válida");
   }
   // recibir integra primero el tramo anterior y luego reemplaza la lectura.
   nodo.recibir(ahora, tDht, humedad, tBmp, presion, rssi, limiteFrio);

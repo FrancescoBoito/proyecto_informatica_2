@@ -75,12 +75,12 @@ flowchart LR
 flowchart TD
     A["Sensores del nodo"] --> B["El nodo arma el mensaje DATOS"]
     B --> C["Radio LoRa"]
-    C --> D["La base recibe y valida el formato"]
-    D --> E["La base mide RSSI y envía ACK"]
-    E --> F["LCD navegable y LEDs de enlace"]
-    E --> G["Línea SERENO por USB"]
-    G --> H["Processing actualiza el panel"]
-    H --> I["CSV y alarmas"]
+    C --> D["La base recibe DATOS, mide RSSI y valida las cifras"]
+    D --> E["La base envía ACK"]
+    E --> G["Si acepta la medición: SERENO por USB"]
+    E --> F["Si llega OK, cierra el turno; los LEDs reflejan su resultado"]
+    G --> H["Processing actualiza el nodo"]
+    H --> I["CSV, gráficos y alarmas"]
 ```
 
 ---
@@ -278,6 +278,28 @@ Los LEDs nunca se encienden juntos. **LED = resultado del último turno de radio
 
 Para cada nodo se guardan dos números: mínima y máxima de temperatura **BMP180** desde el encendido. Cuando llega una nueva lectura válida, se compara con esos valores. No hace falta guardar todas las lecturas en memoria.
 
+### 5.7 Recorrido de una medición concreta
+
+Ejemplo: la base consulta al nodo 1 con secuencia `42`. En `Arduino/base/src/main.cpp`, `iniciarTurno()` transmite `BASE|POLL|1|42`. En `Arduino/nodo/src/main.cpp`, `procesarTrama()` llama a `Sensores::leer()` (`Arduino/nodo/lib/Sensores/Sensores.cpp`), forma las cuatro cifras y transmite `NODO1|DATOS|42|3.1|82.0|3.0|912.4` mediante `transmitir()`.
+
+En la base, `recibirRadio()` entrega la trama y su RSSI a `procesarRespuesta()` (`Arduino/base/src/main.cpp`). Allí se comprueban ID y secuencia; `Medicion::cargar()` y `esValida()` (`Arduino/base/lib/Medicion/Medicion.cpp`) verifican formato y cifras antes de reemplazar la muestra previa. La base envía `ACK` aunque las cifras sean inválidas. Solo si `cargar()` las acepta, `procesarRespuesta()` marca la hora de la lectura y llama a `publicarMedicion()`: esta usa `Medicion::prepararLinea()` y escribe `SERENO,1,42,...` por USB **antes del `OK` final**.
+
+En la PC, `draw()` (`Processing/ElSereno/ElSereno.pde`) llama a `leerSerie()` y `vigilarEnlaces()`. `procesarLinea()` (`Processing/ElSereno/Comunicacion.pde`) reconoce `SERENO` y llama a `guardarPaquete()`. Esta llama a `Nodo.recibir()` (`Processing/ElSereno/Nodo.java`), luego a `ArchivosCsv.guardarMedicion()` (`Processing/ElSereno/ArchivosCsv.java`) para sumar una fila a `mediciones.csv` y al historial en memoria, y finalmente a `actualizarAlarmas()` (`Comunicacion.pde`). `dibujarPanel()` (`Processing/ElSereno/Panel.pde`) muestra la lectura; `dibujarGrafico()` (`Processing/ElSereno/Graficos.pde`) toma sus series del historial de `ArchivosCsv`.
+
+Mientras tanto, el nodo responde al `ACK` con `OK` en `procesarTrama()`. `procesarRespuesta()` de la base cierra el turno al recibir ese `OK`; `actualizarLeds()` muestra el resultado del último turno **de cada nodo**, después de que ambos hayan tenido al menos uno. Recibir `DATOS` no garantiza que todas las cifras sean utilizables, y recibir `OK` confirma el intercambio de radio, no la calidad de los sensores.
+
+### 5.8 Casos para explicar en la defensa
+
+| Caso | Turno de radio y LEDs de la base | Medición previa | Qué puede mostrar Processing |
+|---|---|---|---|
+| No llega `DATOS` | Tras 1,2 s el turno falla. Los LEDs reflejan este resultado junto con el último turno del otro nodo. | Se conserva y envejece. | La lectura anterior hasta cumplir 15 s; después, `Sin mediciones válidas recientes`. Si nunca llegó una, espera la primera lectura. |
+| Llega `DATOS`, pero no llega `OK` | Tras 0,8 s desde `ACK` el turno falla, aunque se haya publicado `SERENO`. | Si las cifras fueron aceptadas, la reemplaza la nueva medición; si no, se conserva. | Puede mostrar la nueva lectura y guardarla en CSV: Processing no recibe el resultado del turno. |
+| Llega `DATOS` con cifras inválidas | La base envía `ACK`; si llega `OK`, el turno de radio es correcto. Si falta `OK`, falla. | Se conserva y envejece; no se publica `SERENO`. | La lectura anterior hasta 15 s; después, el aviso de falta de mediciones válidas recientes. |
+| Un sensor envía `nan` | La base lo admite como campo ausente; si llega `OK`, el turno de radio es correcto. | La nueva medición reemplaza la anterior; ese campo queda ausente. | Recibe `SERENO`, guarda una celda vacía en CSV y muestra `--` o un hueco para ese campo. |
+| Pasan 15 s sin medición válida | El tiempo por sí solo no cambia los LEDs: siguen los últimos turnos de ambos nodos. | Permanece en memoria e historial, pero vence para la vista actual. | `Sin mediciones válidas recientes` y evento `SIN_MEDICIONES_RECIENTES`, si la base sigue conectada y ya hubo una lectura. |
+
+**Regla común:** ambos LEDs quedan apagados hasta evaluar al menos un turno de cada nodo. Después, el verde indica que los últimos turnos de ambos terminaron con `OK`; el rojo, que al menos uno falló. El color nunca se deduce de un solo paquete ni de la antigüedad de una medición.
+
 ---
 
 ## 6. Protocolo de comunicación
@@ -389,12 +411,14 @@ fecha_hora,nodo,tipo,detalle
 |---|---|
 | `INICIO` / `CIERRE` | Se abre o cierra el programa |
 | `BASE_CONECTADA` / `BASE_RECONEXION` / `BASE_REINICIADA` / `BASE_DESCONECTADA` | Cambios en la base |
-| `NODO_EN_LINEA` / `NODO_RECUPERADO` / `NODO_SIN_SENAL` | Cambios en un nodo |
+| `MEDICION_INICIAL` / `MEDICIONES_REANUDADAS` / `SIN_MEDICIONES_RECIENTES` | Primera medición, reanudación y 15 s sin una medición válida de un nodo mientras la base sigue conectada |
 | `HELADA_ACTIVA` / `HELADA_RECUPERADA` | Alarma de frío |
 | `HUMEDAD_ACTIVA` / `HUMEDAD_RECUPERADA` | Alarma de humedad |
 | `CAMBIO_UMBRAL` | Cambio de límites confirmado |
 
 La fecha y hora provienen de la PC, porque la base no tiene reloj propio.
+
+`eventos.csv` se anexa sin reescribir sus filas anteriores: archivos históricos pueden conservar `NODO_EN_LINEA`, `NODO_RECUPERADO` y `NODO_SIN_SENAL`. Esos nombres antiguos tampoco prueban por sí mismos una falla LoRa; el panel solo conoce las mediciones `SERENO` recibidas.
 
 ---
 

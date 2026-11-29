@@ -45,7 +45,7 @@ bool Medicion::cargar(const char *datos, int nuevoRssi) {
     }
 
     // Copiamos el objeto a una candidata local. Así esValida() puede revisar
-    // todos los campos juntos sin alterar la última muestra ni su alarma.
+    // todos los campos juntos sin alterar la última muestra.
     Medicion candidata = *this;
     candidata.temperaturaDht = valores[0];
     candidata.humedad = valores[1];
@@ -58,6 +58,7 @@ bool Medicion::cargar(const char *datos, int nuevoRssi) {
     return true;
 }
 
+// Limpieza de datos
 bool Medicion::esValida() const {
     // isnan permite el dato faltante; isfinite admite solo números ordinarios.
     // Cada sensor tiene su rango: DHT22 (-40..80 °C, cubre al DHT11),
@@ -75,21 +76,14 @@ bool Medicion::prepararLinea(const char *numero, char *linea, unsigned capacidad
     // búfer. No escribe fuera de ese espacio, pero sí puede truncar el CSV.
     int escritos = snprintf(linea, capacidad, "SERENO,%s,%.1f,%.1f,%.1f,%.1f,%d",
                             numero, temperaturaDht, humedad, temperaturaBmp, presion, rssi);
+
+    // Usamos snprintf en lugar de printf/sprintf para:
+    // 1\. Armar la trama CSV ("SERENO,...") en el búfer 'linea' antes de transmitirla por USB Serie.
+    // 2\. Prevenir Buffer Overflow limitando la escritura a la capacidad máxima del arreglo (sizeof(linea)).
+    // 3\. Garantizar el carácter nulo de cierre '\\0' y evitar enviar datos corruptos a Processing.
+
     // Devuelve cuántos caracteres habría escrito sin contar el '\0'. Si ese
     // número es >= capacidad, la línea completa con terminador no entra y
     // prepararLinea devuelve false para que no se envíe un CSV truncado.
     return escritos >= 0 && static_cast<unsigned>(escritos) < capacidad;
-}
-
-// Usa el BMP180 para el frío en los dos nodos y la humedad que mide el DHT.
-bool Medicion::hayAlarma(float limiteFrio, float limiteHumedad) {
-    // isfinite descarta NAN e infinitos; un dato faltante no cambia el estado de frío.
-    if (isfinite(temperaturaBmp)) {
-        // Se libera el aviso con medio grado de margen para evitar encendidos repetidos.
-        if (temperaturaBmp <= limiteFrio) alarmaFrio = true;
-        else if (temperaturaBmp >= limiteFrio + 0.5f) alarmaFrio = false;
-    }
-    // || significa «o»: basta frío activo o humedad alta con lectura válida.
-    return (isfinite(temperaturaBmp) && alarmaFrio) ||
-           (isfinite(humedad) && humedad >= limiteHumedad);
 }

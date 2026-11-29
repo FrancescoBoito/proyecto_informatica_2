@@ -26,9 +26,6 @@ public:
     // linea apunta al arreglo donde se escribe. El const final promete no cambiar este objeto.
     bool prepararLinea(const char *numero, char *linea, unsigned capacidad) const;
 
-    // Evalúa límites y conserva la histéresis del frío. No se llama desde main.cpp.
-    bool hayAlarma(float limiteFrio, float limiteHumedad);
-
     // Lecturas para el LCD. Cada get devuelve un campo; const impide modificar el objeto.
     float getTemperaturaDht() const { return temperaturaDht; }
     float getHumedad() const { return humedad; }
@@ -42,7 +39,6 @@ private:
     float humedad;         // %, sensor DHT
     float temperaturaBmp;  // °C, sensor BMP180
     float presion;         // hPa, sensor BMP180
-    bool alarmaFrio = false;
     int rssi;             // dBm, medido por el RA-02 de la base
 };
 

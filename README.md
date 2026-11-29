@@ -173,9 +173,9 @@ El pulsador usa `INPUT_PULLUP`: normalmente lee `HIGH` y al presionarlo lee `LOW
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────┐
-│ El Sereno V4.2 (panel Processing con gráficos en vivo)                             │
-│ [Puerto USB] [Actualizar] [Conectar] [Abrir mediciones] [Abrir eventos] [Sonido]   │
-│ Alarma de frío (°C) [ 0.0 ]  Humedad alta (%) [ 90.0 ]  [Enviar límites]           │
+│ [Logo: plantas y El Sereno]  MONITOREO AMBIENTAL / DOS ESTACIONES                  │
+│                            [Puerto USB] [Actualizar] [Conectar] [CSV] [Sonido]    │
+│                            Frío [0.0] Humedad [90.0] [Enviar límites] [Estado]    │
 │ ┌──────────────────────────────────┐  ┌──────────────────────────────────┐         │
 │ │ Nodo 1 · DHT22 + BMP180          │  │ Nodo 2 · DHT11 + BMP180          │         │
 │ │ En línea · RSSI -72 dBm          │  │ En línea · RSSI -80 dBm          │         │
@@ -284,7 +284,7 @@ Ejemplo: la base consulta al nodo 1 con secuencia `42`. En `Arduino/base/src/mai
 
 En la base, `recibirRadio()` entrega la trama y su RSSI a `procesarRespuesta()` (`Arduino/base/src/main.cpp`). Allí se comprueban ID y secuencia; `Medicion::cargar()` y `esValida()` (`Arduino/base/lib/Medicion/Medicion.cpp`) verifican formato y cifras antes de reemplazar la muestra previa. La base envía `ACK` aunque las cifras sean inválidas. Solo si `cargar()` las acepta, `procesarRespuesta()` marca la hora de la lectura y llama a `publicarMedicion()`: esta usa `Medicion::prepararLinea()` y escribe `SERENO,1,42,...` por USB **antes del `OK` final**.
 
-En la PC, `draw()` (`Processing/ElSereno/ElSereno.pde`) llama a `leerSerie()` y `vigilarEnlaces()`. `procesarLinea()` (`Processing/ElSereno/Comunicacion.pde`) reconoce `SERENO` y llama a `guardarPaquete()`. Esta llama a `Nodo.recibir()` (`Processing/ElSereno/Nodo.java`), luego a `ArchivosCsv.guardarMedicion()` (`Processing/ElSereno/ArchivosCsv.java`) para sumar una fila a `mediciones.csv` y al historial en memoria, y finalmente a `actualizarAlarmas()` (`Comunicacion.pde`). `dibujarPanel()` (`Processing/ElSereno/Panel.pde`) muestra la lectura; `dibujarGrafico()` (`Processing/ElSereno/Graficos.pde`) toma sus series del historial de `ArchivosCsv`.
+En la PC, `draw()` (`Processing/ElSereno/ElSereno.pde`) llama a `leerSerie()` y `vigilarEnlaces()`. `procesarLinea()` (`Processing/ElSereno/Comunicacion.pde`) reconoce `SERENO`, comprueba ID, cantidad de campos, secuencia y rangos, y llama a `guardarPaquete()`. Esta llama a `Nodo.recibir()` (`Processing/ElSereno/Nodo.java`), luego a `ArchivosCsv.guardarMedicion()` (`Processing/ElSereno/ArchivosCsv.java`) para sumar una fila a `mediciones.csv` y al historial en memoria, y finalmente a `actualizarAlarmas()` (`Comunicacion.pde`). `dibujarPanel()` y `dibujarGrafico()` (`Processing/ElSereno/Panel.pde`) muestran la lectura y el historial.
 
 Mientras tanto, el nodo responde al `ACK` con `OK` en `procesarTrama()`. `procesarRespuesta()` de la base cierra el turno al recibir ese `OK`; `actualizarLeds()` muestra el resultado del último turno **de cada nodo**, después de que ambos hayan tenido al menos uno. Recibir `DATOS` no garantiza que todas las cifras sean utilizables, y recibir `OK` confirma el intercambio de radio, no la calidad de los sensores.
 
@@ -387,7 +387,7 @@ Hecho en **Processing 4** (Java). La interfaz incluye:
 - Abrir los CSV y probar la alarma sonora.
 - Registrar cambios de conexión, lecturas y alarmas.
 
-El **nodo 1** aparece en turquesa y el **nodo 2** en naranja. Las líneas rojas de los gráficos de temperatura y humedad indican el límite configurado. Si una lectura falta, el gráfico deja un hueco en esa serie; las mediciones anteriores siguen disponibles.
+El logo original aparece completo en la cabecera. La paleta usa marrón y crema; el **nodo 1** aparece en verde oliva y el **nodo 2** en terracota. Las líneas rojas de los gráficos de temperatura y humedad indican el límite confirmado. Si una lectura falta, el gráfico deja un hueco en esa serie; las mediciones anteriores siguen disponibles.
 
 ---
 
@@ -425,8 +425,9 @@ La fecha y hora provienen de la PC, porque la base no tiene reloj propio.
 ## 10. Estructura del repositorio
 
 ```
-proyecto_informatica_2/
+El_Sereno_V4/
 ├── README.md
+├── download.webp            Logo original de referencia
 ├── TP9_Calculo_Numerico.md    Método de Euler, pruebas y conclusiones
 ├── .gitignore
 ├── Arduino/
@@ -443,15 +444,16 @@ proyecto_informatica_2/
 └── Processing/
     └── ElSereno/
         ├── ElSereno.pde           Programa principal
-        ├── Comunicacion.pde       Puerto serie y alarmas
-        ├── Panel.pde              Pantalla de la PC
-        ├── Graficos.pde           Tendencias de los dos nodos
-        ├── Audio.pde              Alarma sonora
+        ├── Comunicacion.pde       Serie, protocolo, límites, alarmas y sonido
+        ├── Panel.pde              Interfaz, controles, tabla y gráficos
         ├── Nodo.java              Estado y frío acumulado
-        └── ArchivosCsv.java       Lectura y escritura CSV
+        ├── ArchivosCsv.java       Lectura y escritura CSV
+        └── data/
+            ├── logo.png           Copia PNG para loadImage()
+            └── alarma.wav         Pitido corto para Java Sound
 ```
 
-La V4.2 modifica `ElSereno.pde`, `Panel.pde` y `ArchivosCsv.java`, y agrega `Graficos.pde`. No requiere bibliotecas externas adicionales a Processing 4.
+Processing busca `logo.png` y `alarma.wav` en `Processing/ElSereno/data/`. El PNG conserva el diseño de `download.webp` y evita depender de la compatibilidad WebP del equipo. El WAV se reproduce con `Clip.start()`, que vuelve enseguida al programa. No se agregaron bibliotecas externas. `Nodo.java` y `ArchivosCsv.java` conservan sus interfaces y formatos.
 
 ---
 
@@ -494,8 +496,8 @@ Al iniciar, la base muestra el resumen en el LCD. El primer par de turnos determ
 
 ### Paso 4: abrir el panel
 
-1. Abrir `Processing/ElSereno/ElSereno.pde` con todos los archivos `.pde` y `.java` dentro de la misma carpeta `ElSereno`. Si se descargó un ZIP, descomprimirlo completo antes de abrir el sketch.
-2. Ejecutar Processing.
+1. Abrir `Processing/ElSereno/ElSereno.pde` en Processing 4. Deben estar juntas las tres pestañas `.pde`, las dos clases `.java` y la carpeta `data/`. Si se descargó un ZIP, descomprimirlo completo antes de abrir el sketch.
+2. Pulsar **Ejecutar** en Processing.
 3. Seleccionar el puerto USB de la base y conectar.
 4. Cerrar antes el monitor serie de PlatformIO, si estaba abierto.
 5. Ajustar los límites y pulsar **Enviar límites**.
@@ -513,6 +515,7 @@ Al iniciar, la base muestra el resumen en el LCD. El primer par de turnos determ
 | Processing dice `Esperando base` | Puerto USB, monitor serie cerrado |
 | Processing dice `Cannot find a class or type named "Nodo"` | Comprobar que `Nodo.java` esté junto a `ElSereno.pde` dentro de `Processing/ElSereno/`; abrir el proyecto descomprimido completo |
 | Un valor aparece como `--` | El sensor o el nodo no informó ese dato |
+| Aparece `No se pudo reproducir el sonido` | Comprobar salida de audio y `Processing/ElSereno/data/alarma.wav` |
 
 ---
 
@@ -575,11 +578,11 @@ En esa versión se modificó el programa de la base:
 ## 15. Cambios de la V4.2
 
 - Se renovó el panel de Processing con tarjetas para cada nodo y gráficos en vivo de temperatura BMP180, humedad DHT y presión BMP180.
-- El nodo 1 se muestra en turquesa y usa DHT22; el nodo 2 se muestra en naranja y usa DHT11.
+- El nodo 1 usa DHT22; el nodo 2 usa DHT11. El panel actual los distingue en verde oliva y terracota.
 - Se muestran los umbrales de temperatura y humedad en los gráficos. La tabla conserva las últimas 20 filas con desplazamiento.
 - El panel recupera hasta 120 mediciones recientes de `mediciones.csv` al abrirse y agrega las nuevas lecturas sin alterar el formato del archivo.
 - Se mantienen la comunicación `POLL/DATOS/ACK/OK`, los mensajes USB, las alarmas y los archivos CSV.
 - Se ajustó el firmware a los sensores instalados: nodo 1 con DHT22 y nodo 2 con DHT11.
 - Se corrigieron las conexiones de la base según el firmware actual: pulsador en GPIO14, LED verde en GPIO26 y LED rojo en GPIO25.
 
-La interfaz se probó en Processing 4 con ambos nodos en línea, gráficos con mediciones reales y límites confirmados por la base.
+El panel conserva el protocolo y los formatos CSV de V4.2; la distribución actual y las pruebas de este refactor se describen arriba y en el diff.

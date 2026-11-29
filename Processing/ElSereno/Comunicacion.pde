@@ -91,6 +91,10 @@ void procesarLinea(String linea, long ahora) {
     float tBmp = leerNumero(campos[5]);
     float presion = leerNumero(campos[6]);
     int rssi = Integer.parseInt(campos[7]);
+    // La base valida estos rangos, pero la PC también debe descartar una
+    // línea corrupta antes de cambiar Nodo, CSV o alarmas. NaN indica sensor ausente.
+    if (!datoEnRango(tDht, -40, 80) || !datoEnRango(humedad, 0, 100) ||
+        !datoEnRango(tBmp, -40, 85) || !datoEnRango(presion, 300, 1100)) return;
     // Una medición válida también prueba que la base está activa.
     verBase(ahora, false);
     if (estado != MONITOREO) return;
@@ -100,6 +104,12 @@ void procesarLinea(String linea, long ahora) {
   } catch (NumberFormatException error) {
     println("Se omitió una línea de medición inválida.");
   }
+}
+
+// Una lectura ausente es válida; una cifra presente debe estar en el rango
+// físico que admite el protocolo. || significa «o» en Java.
+boolean datoEnRango(float valor, float minimo, float maximo) {
+  return Float.isNaN(valor) || (valor >= minimo && valor <= maximo);
 }
 
 // Convierte un ID decimal recibido por serie o leído del CSV en índice de nodos.
@@ -276,4 +286,35 @@ String decimal(double valor, int decimales) {
 // En los archivos, una celda vacía indica que el sensor no informó.
 String campoCsv(float valor) {
   return numeroValido(valor) ? decimal(valor, 1) : "";
+}
+
+// Clip reproduce un WAV ya preparado sin construir muestras durante draw().
+// El archivo vive en data/alarma.wav; Java Sound viene con Java/Processing.
+Clip alarma;
+boolean errorAudio;
+
+// Abre una sola vez el sonido. try con recurso cierra el lector del WAV;
+// el Clip queda abierto para que cada alarma pueda usarlo de nuevo.
+void prepararAudio() {
+  try (AudioInputStream sonido = AudioSystem.getAudioInputStream(new java.io.File(dataPath("alarma.wav")))) {
+    alarma = AudioSystem.getClip();
+    alarma.open(sonido);
+  } catch (Exception error) {
+    errorAudio = true;
+    if (alarma != null) alarma.close();
+    alarma = null;
+  }
+}
+
+// start inicia la reproducción en el sistema de audio y vuelve enseguida:
+// la lectura serie y el dibujo continúan sin esperar a que termine el pitido.
+void iniciarPitido() {
+  if (alarma == null || alarma.isRunning()) return;
+  try {
+    alarma.setFramePosition(0);
+    alarma.start();
+  } catch (RuntimeException error) {
+    // Si se desconectó la salida de audio, se avisa sin detener el panel.
+    errorAudio = true;
+  }
 }

@@ -1,6 +1,6 @@
 // .pde usa sintaxis Java y Processing une estas pestañas en un sketch.
 // processing.serial y las funciones de dibujo son de Processing; java.* y
-// javax.* pertenecen a Java y aportan archivos, reloj, escritorio y audio.
+// javax.* pertenece a Java y permite reproducir el archivo de alarma.
 import processing.serial.*;
 import java.awt.Desktop;
 import java.io.IOException;
@@ -29,6 +29,7 @@ boolean cerrando;
 // reutiliza estos objetos para conservar historial, alarmas y frío acumulado.
 Nodo[] nodos = {new Nodo(1), new Nodo(2)};
 ArchivosCsv archivos;
+PImage logo;
 String aviso = "";
 String errorArchivos = "";
 
@@ -48,6 +49,9 @@ public void setup() {
   size(1240, 940);
   surface.setTitle("El Sereno · Panel de monitoreo");
   textFont(createFont("SansSerif", 16));
+  // data/ es la carpeta de recursos de Processing: loadImage la busca allí.
+  logo = loadImage("logo.png");
+  prepararAudio();
   archivos = new ArchivosCsv(Paths.get(sketchPath("datos")));
   // try/catch es Java: intenta abrir los CSV y muestra el error si falla.
   try {
@@ -95,6 +99,7 @@ public void exit() {
     cerrando = true;
     cerrarPuerto("Cierre de Processing");
     evento(0, "CIERRE", "Processing cerrado normalmente");
+    if (alarma != null) alarma.close();
   }
   super.exit();
 }

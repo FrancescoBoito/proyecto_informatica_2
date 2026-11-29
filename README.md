@@ -213,7 +213,7 @@ sequenceDiagram
     N->>B: OK (cierre)
 ```
 
-Un turno se considera correcto a efectos del LED verde solo cuando llega el `OK` final con el ID y la secuencia esperados. Cada consulta lleva un número de secuencia para evitar confundir paquetes anteriores. Una medición aceptada se envía por USB al recibir `DATOS`, antes del `OK`; si después vence la espera de `OK`, el turno falla aunque esa medición ya llegó a Processing.
+Un turno se considera correcto a efectos del LED verde solo cuando llega el `OK` final con el ID y la secuencia esperados. Cada consulta lleva un número de secuencia para evitar confundir paquetes anteriores. Una medición aceptada se envía por USB al recibir `DATOS`, antes del `OK`; si después vence la espera de `OK`, el turno falla aunque esa medición ya llegó a Processing. Un fallo al transmitir `POLL` o `ACK`, o un vencimiento esperando `DATOS` u `OK`, también cierra el turno como fallido.
 
 ### 5.3 Estados de la base
 
@@ -244,6 +244,8 @@ Si falla un nodo, la base registra el error y sigue consultando al otro. La nave
 | **2. Nodo 2** | Igual que la anterior, pero para el segundo nodo |
 | **3. Diagnóstico** | Resultado de los turnos, errores, RSSI y temperaturas mínimas y máximas desde el encendido |
 
+`mostrarPantalla()` usa `switch(pantallaActual)` para elegir la vista; los `case 1` y `case 2` comparten el detalle y `pantallaActual - 1` selecciona el nodo. Cada `break` sale de la selección y luego `filaLCD()` escribe ambas filas. Un valor inesperado restablece el resumen.
+
 Ejemplos del LCD 16x2:
 
 ```
@@ -260,17 +262,17 @@ N1:OK N2:ERR
 Errores:0/2
 ```
 
-Si una lectura tiene más de 15 segundos, el LCD la marca como desactualizada o muestra `--`. Las temperaturas antiguas no generan un aviso nuevo de helada.
+Si una lectura tiene más de 15 segundos, el LCD la marca como desactualizada o muestra `--`. Las temperaturas antiguas no generan un aviso nuevo de helada. En el resumen, `LoRa OK 2/2` indica el resultado de radio aunque alguna cifra aparezca como `--` por falta de una medición reciente.
 
 ### 5.5 LEDs de comunicaciones (nuevo en V4.1)
 
 | LED | Cuándo se enciende |
 |---|---|
-| **Verde (GPIO26)** | Ya fueron evaluados ambos nodos; el último turno de cada uno terminó con `OK` y hay datos de menos de 15 s |
-| **Rojo (GPIO25)** | Después de evaluar ambos nodos, alguno no completó el turno o sus datos vencieron |
-| **Ambos apagados** | Todavía no se evaluaron los dos nodos desde el arranque |
+| **Verde (GPIO26)** | Ya terminó al menos un turno de cada nodo y el último turno de radio de ambos terminó con el `OK` de su ID y secuencia |
+| **Rojo (GPIO25)** | Ya terminó al menos un turno de cada nodo y el último turno de radio de alguno falló |
+| **Ambos apagados** | Todavía no terminó un turno de cada nodo desde el arranque |
 
-Los LEDs nunca se encienden juntos. **No representan las alarmas meteorológicas**: esas se indican en el LCD y en Processing.
+Los LEDs nunca se encienden juntos. **LED = resultado del último turno de radio; dato reciente y válido = estado de la medición.** Una trama dirigida al nodo y secuencia correctos con cifras inválidas recibe `ACK`, pero no actualiza ni publica la medición: si llega el `OK` final, el turno de radio cuenta como correcto. Un campo `nan`, la falta de una medición válida o su antigüedad no cambian por sí solos los LEDs. Las comprobaciones de vigencia siguen en el LCD y en Processing; las alarmas meteorológicas se indican allí.
 
 ### 5.6 Temperaturas mínima y máxima (nuevo en V4.1)
 
@@ -481,7 +483,7 @@ Al iniciar, la base muestra el resumen en el LCD. El primer par de turnos determ
 |---|---|
 | LCD dice `ERROR LoRa` | SPI y alimentación de 3,3 V del RA-02 |
 | Nodo muestra error de LoRa | Conexiones y antena del nodo |
-| LED rojo fijo | Revisar datos y `OK` de cada nodo en el monitor serie |
+| LED rojo fijo | Revisar `POLL`, `DATOS`, `ACK` y `OK` de cada nodo en el monitor serie |
 | Pulsador no cambia pantalla | GPIO14 a GND, sin conexión a 3,3 V |
 | Pantalla dice `Dato desactual.` | No hay medición reciente (menos de 15 s) |
 | Processing dice `Esperando base` | Puerto USB, monitor serie cerrado |

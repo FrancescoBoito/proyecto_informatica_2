@@ -125,17 +125,17 @@ void terminarTurno(bool correcto) {
     etapa = ENTRE_TURNOS;
 }
 
-// Los LED son excluyentes. Antes de consultar ambos nodos quedan apagados.
-// Verde: ambos turnos OK y datos recientes. Rojo: falla alguno de los dos.
-void actualizarLeds(uint32_t ahora) {
+// Los LEDs son excluyentes y muestran solo el último resultado de radio.
+// Antes de terminar un turno de cada nodo quedan apagados; la vigencia de
+// las mediciones se comprueba aparte para el LCD y Processing.
+void actualizarLeds() {
     // Antes de evaluar todos los nodos, ambos LEDs quedan apagados.
     bool conocidos = true;
     bool todoBien = true;
     // El bucle usa el mismo índice para los arreglos paralelos de cada nodo.
     for (int i = 0; i < CANTIDAD_NODOS; i++) {
         if (!turnoEvaluado[i]) conocidos = false;
-        if (!turnoCorrecto[i] || !recibioDatos[i] ||
-            ahora - ultimaLectura[i] >= VIGENCIA_MS) todoBien = false;
+        if (!turnoCorrecto[i]) todoBien = false;
     }
     // digitalWrite controla el nivel eléctrico del pin; ?: elige encendido/apagado.
     digitalWrite(LED_VERDE, conocidos && todoBien ? HIGH : LOW);
@@ -198,8 +198,11 @@ void mostrarPantalla(uint32_t ahora) {
     bool ok1 = datoReciente(0, ahora);
     bool ok2 = datoReciente(1, ahora);
 
-    if (pantallaActual == 0) {
-        // Pantalla 0: temperaturas BMP180 de ambos nodos.
+    // switch elige una de las cuatro pantallas según pantallaActual.
+    // break termina cada case y continúa con las dos filas comunes de abajo.
+    switch (pantallaActual) {
+    case 0: {
+        // Pantalla 0: temperaturas BMP180 recientes de ambos nodos.
         arriba = "N1:" + String(ok1 ? cifra(mediciones[0].getTemperaturaBmp()) : "--") +
                  " N2:" + String(ok2 ? cifra(mediciones[1].getTemperaturaBmp()) : "--");
         // El aviso local usa 2 °C fijos, independientes del límite enviado por la PC.
@@ -211,10 +214,14 @@ void mostrarPantalla(uint32_t ahora) {
         if (helada1 || helada2) abajo = "ALERTA HELADA";
         // La condición de helada tiene prioridad sobre los mensajes de enlace.
         else if (!turnoEvaluado[0] || !turnoEvaluado[1]) abajo = "Esperando nodos";
-        else if (turnoCorrecto[0] && turnoCorrecto[1] && ok1 && ok2) abajo = "LoRa OK 2/2";
+        else if (turnoCorrecto[0] && turnoCorrecto[1]) abajo = "LoRa OK 2/2";
         else abajo = "FALLA COMUNIC.";
-    } else if (pantallaActual == 1 || pantallaActual == 2) {
+        break;
+    }
+    case 1:
+    case 2: {
         // Pantallas 1 y 2: DHT, humedad, BMP180 y presión del nodo elegido.
+        // Ambos case comparten el detalle; restar 1 da el índice del nodo.
         int i = pantallaActual - 1;
         arriba = "Nodo " + String(i + 1);
         if (!datoReciente(i, ahora)) {
@@ -231,7 +238,9 @@ void mostrarPantalla(uint32_t ahora) {
                 abajo = "P:" + cifra(mediciones[i].getPresion(), 1) + " hPa";
             }
         }
-    } else {
+        break;
+    }
+    case 3:
         // Pantalla 3: alterna estado y errores con RSSI y un extremo térmico.
         if ((ahora / 4000) % 2 == 0) {
             // Los ?: anidados muestran -- sin turno, OK con cierre o ERR al fallar.
@@ -246,6 +255,13 @@ void mostrarPantalla(uint32_t ahora) {
             if ((ahora / 4000) % 4 == 3)
                 abajo = "Max:" + cifra(temperaturaMax[0], 0) + "/" + cifra(temperaturaMax[1], 0);
         }
+        break;
+    default:
+        // Un valor inesperado vuelve al resumen; esta vista evita datos confusos.
+        pantallaActual = 0;
+        arriba = "EL SERENO BASE";
+        abajo = "Esperando nodos";
+        break;
     }
     filaLCD(0, arriba);
     filaLCD(1, abajo);
@@ -364,7 +380,7 @@ void procesarRespuesta(const String &mensaje, int rssi) {
         Serial.print(ackEnviado ? "TX " : "Error TX ");
         Serial.println(ack.c_str());
         if (medicionValida) {
-            // Esta marca mide la antigüedad de la lectura en LCD y LEDs.
+            // Esta marca mide la antigüedad de la lectura para el LCD.
             ultimaLectura[nodoActual - 1] = millis();
             recibioDatos[nodoActual - 1] = true;
             // USB publica la medición antes de recibir el OK final; ese OK
@@ -571,7 +587,7 @@ void loop() {
     recibirRadio();
     leerUSB();
     leerBoton(millis());
-    actualizarLeds(millis());
+    actualizarLeds();
 
     // Se refresca la pantalla sin bloquear la recepción LoRa.
     if (millis() - ultimoRefrescoLCD >= REFRESCO_LCD_MS) {

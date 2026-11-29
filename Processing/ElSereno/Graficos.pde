@@ -40,8 +40,9 @@ void dibujarGrafico(int x, int y, int ancho, int alto, String titulo,
   float minimo = Float.POSITIVE_INFINITY, maximo = Float.NEGATIVE_INFINITY;
   for (int i = 0; i < cantidad; i++) {
     String[] fila = archivos.filaGrafico(i);
-    // ?: anidado convierte la columna «nodo» en 1, 2 o 0 si es inválida.
-    ids[i] = fila[1].equals("1") ? 1 : fila[1].equals("2") ? 2 : 0;
+    // El CSV usa ID 1..N; indiceNodo valida y devuelve -1 si no corresponde.
+    // Sumamos 1 para conservar 0 como marca de fila ajena al gráfico.
+    ids[i] = indiceNodo(fila[1]) + 1;
     valores[i] = leerDatoGrafico(fila[columna]);
     if (ids[i] != 0 && Float.isFinite(valores[i])) {
       minimo = min(minimo, valores[i]);
@@ -91,6 +92,8 @@ void dibujarGrafico(int x, int y, int ancho, int alto, String titulo,
   }
 
   // Se dibuja una serie por nodo usando todas las posiciones del historial.
+  // La leyenda y los dos tonos son parte de la presentación fija de dos nodos;
+  // sumar otro exige asignarle color y espacio propios en este gráfico.
   for (int id = 1; id <= 2; id++) {
     int tono = id == 1 ? COLOR_NODO_1 : COLOR_NODO_2;
     boolean anterior = false;

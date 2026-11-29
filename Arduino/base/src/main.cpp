@@ -89,7 +89,8 @@ size_t largoComando = 0;
 bool comandoLargo = false;
 
 // El estado indica qué puede aceptar la base en el turno actual.
-// enum define tres nombres para estados. Solo uno puede estar activo en etapa.
+// enum define tres nombres para estados. Solo uno puede estar activo en etapa;
+// switch(etapa) elegirá el bloque correspondiente en cada vuelta de loop().
 enum Etapa { ENTRE_TURNOS, ESPERANDO_DATOS, ESPERANDO_OK };
 Etapa etapa = ENTRE_TURNOS;
 
@@ -114,7 +115,7 @@ void filaLCD(uint8_t fila, const String &texto) {
 // Marca el resultado de la última consulta del nodo actual.
 // Este registro NO modifica el protocolo de radio ni el envío a Processing.
 void terminarTurno(bool correcto) {
-    // Un ID 1 o 2 se convierte al índice 0 o 1 del arreglo.
+    // Los ID van de 1 a CANTIDAD_NODOS; los índices del arreglo, de 0 a N-1.
     uint8_t indice = nodoActual - 1;
     turnoEvaluado[indice] = true;
     turnoCorrecto[indice] = correcto;
@@ -127,11 +128,12 @@ void terminarTurno(bool correcto) {
 // Los LED son excluyentes. Antes de consultar ambos nodos quedan apagados.
 // Verde: ambos turnos OK y datos recientes. Rojo: falla alguno de los dos.
 void actualizarLeds(uint32_t ahora) {
-    // && exige ambos resultados conocidos. Antes de eso los dos LEDs quedan apagados.
-    bool conocidos = turnoEvaluado[0] && turnoEvaluado[1];
-    bool todoBien = conocidos;
-    // El bucle revisa ambos nodos; una sola falla vuelve falso todoBien.
+    // Antes de evaluar todos los nodos, ambos LEDs quedan apagados.
+    bool conocidos = true;
+    bool todoBien = true;
+    // El bucle usa el mismo índice para los arreglos paralelos de cada nodo.
     for (int i = 0; i < CANTIDAD_NODOS; i++) {
+        if (!turnoEvaluado[i]) conocidos = false;
         if (!turnoCorrecto[i] || !recibioDatos[i] ||
             ahora - ultimaLectura[i] >= VIGENCIA_MS) todoBien = false;
     }
@@ -266,10 +268,12 @@ bool transmitir(const String &mensaje) {
 
 // Solo se consulta a un nodo por vez. El próximo turno queda asignado al otro.
 void iniciarTurno() {
-    // El operador ?: elige volver al nodo 1 después del 2.
     nodoActual = proximoNodo;
     // proximoNodo queda listo antes de transmitir: un fallo no cancela el turno del otro.
-    proximoNodo = nodoActual == CANTIDAD_NODOS ? 1 : nodoActual + 1;
+    // % da el resto: para ID 1..N, (ID % N) + 1 produce 2..N y vuelve a 1.
+    // Los ID de radio comienzan en 1; al acceder a un arreglo se resta 1
+    // porque sus índices van de 0 a N-1. CANTIDAD_NODOS sigue siendo 2.
+    proximoNodo = (nodoActual % CANTIDAD_NODOS) + 1;
     // Cada consulta lleva un número nuevo para descartar respuestas de otros turnos.
     ++secuencia;
     inicioTurno = millis();
@@ -295,17 +299,23 @@ void iniciarTurno() {
 // mostrar las lecturas y el RSSI en el panel del nodo que corresponde.
 void publicarMedicion(const Medicion &medicion) {
     // La referencia apunta al objeto existente. const evita cambiarlo al publicarlo.
+    // prepararLinea recibe el arreglo donde escribirá y lee esta medición
+    // mediante su método const, sin alterar el objeto original.
     char linea[128];
     String numero = String(secuencia);
     // Si el texto excediera el arreglo, no se envía una línea incompleta.
+
+    // Al pasarlo a prepararLinea, el arreglo linea se usa como puntero a su
+    // primer char. sizeof(linea) informa sus 128 bytes, incluido lugar para '\0'.
     if (medicion.prepararLinea(numero.c_str(), linea, sizeof(linea))) {
         // Medicion devuelve SERENO,secuencia,... y conservamos todo desde
         // la secuencia en adelante. sizeof incluye el carácter nulo final.
         Serial.print("SERENO,");
         Serial.print(nodoActual);
         Serial.print(',');
-        // Avanzar el puntero salta el prefijo que Medicion ya escribió: queda
-        // la secuencia y los cuatro valores para formar SERENO,nodo,secuencia,...
+        // sizeof("SERENO,") incluye '\0': restar 1 salta 6 letras y la coma.
+        // La aritmética de punteros imprime desde la secuencia sin copiarla.
+        // Queda SERENO,nodo,secuencia,cuatro valores,RSSI.
         Serial.println(linea + sizeof("SERENO,") - 1);
     }
 }
@@ -332,7 +342,8 @@ void procesarRespuesta(const String &mensaje, int rssi) {
         Medicion &medicion = mediciones[nodoActual - 1];
         // c_str da un puntero al texto C; se avanza hasta después del prefijo.
         const char *datos = mensaje.c_str() + prefijo.length();
-        // cargar verifica los cuatro campos antes de sustituir la lectura previa.
+        // cargar verifica formato y rangos de los cuatro campos antes de
+        // sustituir la lectura previa. "nan" representa un sensor ausente.
         bool medicionValida = medicion.cargar(datos, rssi);
 
         // La pausa le da tiempo al nodo para pasar de transmisión a recepción.
@@ -340,6 +351,8 @@ void procesarRespuesta(const String &mensaje, int rssi) {
         delay(PAUSA_RADIO_MS);
         // El ACK confirma la recepción para este ID y secuencia incluso si
         // cargar rechazó las cifras; en ese caso no se publica una medición.
+        // Un OK posterior indica ida y vuelta de radio correcta, no valida
+        // las cifras: la lectura previa queda intacta y sigue envejeciendo.
         String ack = String("BASE|ACK|") + String(nodoActual) + "|" + numero;
         bool ackEnviado = transmitir(ack);
         // El plazo de OK comienza después de transmitir el ACK, no al llegar DATOS.
@@ -524,23 +537,37 @@ void recibirRadio() {
 
 // Avanza la máquina de estados y atiende la PC entre consultas.
 void loop() {
-    // Las esperas usan diferencias de millis() para seguir leyendo la radio
-    // mientras se espera la respuesta y manejar el desborde del contador.
-    // millis() cuenta milisegundos desde el encendido. Restar marcas evita
-    // bloquear loop() y funciona al dar la vuelta el contador sin signo.
+    // millis() devuelve un entero sin signo. La resta ahora - marca conserva
+    // el tiempo transcurrido aunque el contador dé una vuelta, siempre que
+    // los plazos medidos sean menores que esa vuelta. No bloquea loop().
     uint32_t ahora = millis();
-    // Vencida la espera de 1,2 s, el turno se marca fallido. Una respuesta
-    // posterior de esa secuencia ya no se acepta para publicarla.
-    if (etapa == ESPERANDO_DATOS && ahora - inicioEspera >= ESPERA_DATOS_MS) {
-        terminarTurno(false);
-        Serial.println("Fin de espera sin DATOS validos para este turno.");
-    // La ausencia de OK durante 0,8 s marca fallo aunque DATOS ya se publicara.
-    } else if (etapa == ESPERANDO_OK && ahora - inicioEspera >= ESPERA_OK_MS) {
-        terminarTurno(false);
-        Serial.println("Fin de espera sin OK del nodo.");
+    // switch elige un case según el enum etapa; break sale del switch, no
+    // de loop(). terminarTurno vuelve a ENTRE_TURNOS si hubo un fallo.
+    switch (etapa) {
+        case ENTRE_TURNOS:
+            // El siguiente ID ya se eligió al iniciar el turno anterior.
+            // Aun después de un fallo, la próxima consulta avanza la rotación.
+            if (ahora - inicioTurno >= INTERVALO_TURNOS_MS) iniciarTurno();
+            break;
+        case ESPERANDO_DATOS:
+            // Al vencer 1,2 s se descarta una respuesta tardía de esta secuencia.
+            if (ahora - inicioEspera >= ESPERA_DATOS_MS) {
+                terminarTurno(false);
+                Serial.println("Fin de espera sin DATOS validos para este turno.");
+            }
+            break;
+        case ESPERANDO_OK:
+            // DATOS ya pudo publicarse; sin OK a los 0,8 s falla el turno.
+            if (ahora - inicioEspera >= ESPERA_OK_MS) {
+                terminarTurno(false);
+                Serial.println("Fin de espera sin OK del nodo.");
+            }
+            break;
     }
 
-    // Cada pasada atiende radio, USB, botón, LEDs y pantalla antes de otro POLL.
+    // Cada pasada atiende radio, USB, botón, LEDs y pantalla. El delay de
+    // 30 ms previo al ACK sigue en procesarRespuesta: da al nodo tiempo
+    // para volver de transmisión a recepción, como requiere esta radio.
     recibirRadio();
     leerUSB();
     leerBoton(millis());
@@ -556,10 +583,5 @@ void loop() {
     if (millis() - ultimoEstado >= INTERVALO_ESTADO_MS) {
         ultimoEstado = millis();
         Serial.println("ESTADO_BASE");
-    }
-
-    // No se consulta al siguiente nodo mientras haya una respuesta pendiente.
-    if (etapa == ENTRE_TURNOS && millis() - inicioTurno >= INTERVALO_TURNOS_MS) {
-        iniciarTurno();
     }
 }

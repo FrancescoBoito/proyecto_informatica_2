@@ -24,6 +24,8 @@ boolean baseVista;
 boolean cerrando;
 
 // [] declara un arreglo; new construye un objeto independiente para cada nodo.
+// Esta inicialización global sucede una sola vez, antes de setup(): draw()
+// reutiliza estos objetos para conservar historial, alarmas y frío acumulado.
 Nodo[] nodos = {new Nodo(1), new Nodo(2)};
 ArchivosCsv archivos;
 String aviso = "";

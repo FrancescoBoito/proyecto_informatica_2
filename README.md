@@ -195,7 +195,9 @@ El pulsador usa `INPUT_PULLUP`: normalmente lee `HIGH` y al presionarlo lee `LOW
 
 ### 5.1 La base manda: sistema de turnos
 
-Los nodos no transmiten espontáneamente. La base inicia **un turno cada 2,5 segundos**, alternando nodo 1 y nodo 2. Cada nodo tiene un turno cada 5 segundos.
+Los nodos no transmiten espontáneamente. La base intenta iniciar **un turno cada 2,5 segundos**, alternando nodo 1 y nodo 2; en condiciones normales, cada nodo tiene un turno cada 5 segundos. Si el turno sigue abierto o la radio tarda en transmitir, el inicio siguiente puede retrasarse.
+
+La base guarda `nodoActual` y `proximoNodo` por separado. Al iniciar cada `POLL`, asigna el próximo con `(nodoActual % CANTIDAD_NODOS) + 1`: `%` calcula el resto y hace que después del ID 2 vuelva el ID 1. Los ID del protocolo son 1 y 2, mientras que los índices de los arreglos (`mediciones`, lecturas y resultados) son 0 y 1; se usa `ID - 1` para acceder a ellos. El siguiente ID se prepara aunque el turno actual falle, y cada nuevo `POLL` incrementa la secuencia.
 
 ### 5.2 Un turno completo (ida y vuelta)
 
@@ -211,7 +213,7 @@ sequenceDiagram
     N->>B: OK (cierre)
 ```
 
-Un turno se considera correcto a efectos del LED verde solo cuando llega el `OK` final. Cada consulta lleva un número de secuencia para evitar confundir paquetes anteriores.
+Un turno se considera correcto a efectos del LED verde solo cuando llega el `OK` final con el ID y la secuencia esperados. Cada consulta lleva un número de secuencia para evitar confundir paquetes anteriores. Una medición aceptada se envía por USB al recibir `DATOS`, antes del `OK`; si después vence la espera de `OK`, el turno falla aunque esa medición ya llegó a Processing.
 
 ### 5.3 Estados de la base
 
@@ -226,6 +228,8 @@ stateDiagram-v2
 ```
 
 Si falla un nodo, la base registra el error y sigue consultando al otro. La navegación LCD no detiene estas consultas.
+
+`ENTRE_TURNOS`, `ESPERANDO_DATOS` y `ESPERANDO_OK` son valores del `enum Etapa`; `switch(etapa)` ejecuta el `case` activo y `break` sale de esa selección. La base compara `millis() - inicio` con el plazo de cada estado. La resta entre enteros sin signo sigue dando el intervalo correcto cuando el contador vuelve a cero, siempre que el plazo sea menor que una vuelta completa. El bucle sigue atendiendo radio, USB, botón, LED y LCD durante las esperas. Antes de enviar `ACK` hay una pausa de 30 ms para que el nodo cambie su radio de transmisión a recepción.
 
 ### 5.4 Navegación del LCD de la base (nuevo en V4.1)
 
@@ -289,6 +293,8 @@ Son mensajes de texto separados por `|`:
 
 Los cuatro valores son temperatura DHT (°C), humedad (%), temperatura BMP180 (°C), presión (hPa). Si falla un sensor, su valor viaja como `nan`.
 
+`Medicion::cargar()` exige exactamente cuatro campos y valida una copia temporal antes de reemplazar la última lectura. `esValida() const` admite `nan` como lectura ausente de un campo, pero rechaza infinitos y cifras finitas fuera de los rangos inclusivos: DHT de −40 a 80 °C (rango amplio del DHT22 que también cubre el DHT11 instalado), humedad de 0 a 100 %, BMP180 de −40 a 85 °C y presión de 300 a 1100 hPa. `isfinite` distingue números utilizables de `NaN` e infinitos. Una trama bien dirigida con cifras inválidas recibe `ACK` por recepción, pero no actualiza ni publica la medición; si llega `OK`, la ida y vuelta de radio cuenta como correcta. La muestra anterior conserva su antigüedad y puede vencer. Un `nan` se muestra como `--` o celda vacía y no activa la alarma de ese campo; las otras lecturas de la misma trama siguen disponibles.
+
 ### 6.2 Por USB (base ↔ PC), a 115200 baudios
 
 | Dirección | Mensaje | Significado |
@@ -301,6 +307,8 @@ Los cuatro valores son temperatura DHT (°C), humedad (%), temperatura BMP180 (�
 | Base → PC | `CONFIG_ERROR` | Límites rechazados |
 
 **El formato de los mensajes serie se mantiene:** los gráficos leen las mismas mediciones `SERENO` que el panel ya guardaba en CSV.
+
+La base arma la línea serie con `snprintf` dentro de `Medicion::prepararLinea()`: indica la capacidad del búfer y comprueba el número de caracteres que habría escrito. Si la línea completa, incluido el terminador nulo, no cabe, no la envía; `snprintf` por sí solo podría truncarla.
 
 ---
 
@@ -512,7 +520,7 @@ Al iniciar, la base muestra el resumen en el LCD. El primer par de turnos determ
 
 ## 13. Limitaciones y posibles mejoras
 
-- **Solo dos nodos:** la base y la interfaz están pensadas para dos estaciones.
+- **Solo dos nodos operativos:** los datos y turnos de la base usan arreglos y Processing conserva un objeto `Nodo` por estación desde el arranque. Aun así, `CANTIDAD_NODOS` permanece en 2: un tercer nodo requiere firmware y entorno de compilación propios, validación del protocolo completo, más vistas en el LCD 16×2 y rediseñar tarjetas, posiciones, leyenda y colores de los gráficos. Cambiar solo esa constante no alcanza.
 - **Sin reloj propio:** la PC registra la fecha y hora de los CSV.
 - **Sin cifrado:** los mensajes LoRa viajan en texto plano.
 - **Sin aviso remoto:** la alarma sonora depende de la PC.

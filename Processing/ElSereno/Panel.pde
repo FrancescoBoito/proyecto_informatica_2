@@ -44,6 +44,8 @@ void dibujarPanel() {
   text(enlace + "  ·  " + aviso, 20, 150);
   text("Aplicados " + decimal(limiteFrio, 1) + " °C / " + decimal(limiteHumedad, 1) + " %", 680, 123);
 
+  // El diseño de dos tarjetas tiene posiciones y sensores fijos. Ampliar
+  // nodos.length exige diseñar otra distribución antes de dibujar más nodos.
   dibujarNodo(nodos[0], 20, 175, "DHT22 + BMP180");
   dibujarNodo(nodos[1], 630, 175, "DHT11 + BMP180");
   // Las columnas 5, 4 y 6 del CSV son BMP °C, humedad DHT y presión BMP.

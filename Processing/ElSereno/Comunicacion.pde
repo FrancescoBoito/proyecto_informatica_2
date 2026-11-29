@@ -81,8 +81,10 @@ void procesarLinea(String linea, long ahora) {
   // || significa «o» y ! niega. Ocho campos: etiqueta, nodo, secuencia,
   // cuatro mediciones y RSSI. Las líneas de diagnóstico quedan fuera.
   if (campos.length != 8 || !campos[0].equals("SERENO")) return;
-  // Las expresiones regulares admiten nodo 1/2 y secuencia de 1 a 10 dígitos.
-  if (!campos[1].matches("[12]") || !campos[2].matches("[0-9]{1,10}")) return;
+  // El ID se convierte a índice comprobando el tamaño real del arreglo.
+  // La secuencia mantiene el formato decimal de hasta diez dígitos.
+  int indice = indiceNodo(campos[1]);
+  if (indice < 0 || !campos[2].matches("[0-9]{1,10}")) return;
   try {
     float tDht = leerNumero(campos[3]);
     float humedad = leerNumero(campos[4]);
@@ -92,11 +94,25 @@ void procesarLinea(String linea, long ahora) {
     // Una medición válida también prueba que la base está activa.
     verBase(ahora, false);
     if (estado != MONITOREO) return;
-    // Los ID comienzan en 1, pero los índices del arreglo comienzan en 0.
-    Nodo nodo = nodos[Integer.parseInt(campos[1]) - 1];
+    // El índice ya fue validado antes de acceder al arreglo.
+    Nodo nodo = nodos[indice];
     guardarPaquete(nodo, ahora, campos[2], tDht, humedad, tBmp, presion, rssi);
   } catch (NumberFormatException error) {
     println("Se omitió una línea de medición inválida.");
+  }
+}
+
+// Convierte un ID decimal recibido por serie o leído del CSV en índice de nodos.
+// Los ID empiezan en 1; los índices Java empiezan en 0. Comprobar length
+// impide salir del arreglo incluso si se agregan objetos en el futuro.
+int indiceNodo(String texto) {
+  if (!texto.matches("[0-9]+")) return -1;
+  try {
+    int id = Integer.parseInt(texto);
+    return id >= 1 && id <= nodos.length ? id - 1 : -1;
+  } catch (NumberFormatException error) {
+    // Una cifra demasiado grande para int también es un ID inválido.
+    return -1;
   }
 }
 

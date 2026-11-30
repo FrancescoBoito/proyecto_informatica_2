@@ -222,6 +222,7 @@ void mostrarPantalla(uint32_t ahora) {
     }
     case 1:
     case 2: {
+        // case 1 y 2 comparten el mismo bloque
         // Pantallas 1 y 2: DHT, humedad, BMP180 y presión del nodo elegido.
         // Ambos case comparten el detalle; restar 1 da el índice del nodo.
         int i = pantallaActual - 1;

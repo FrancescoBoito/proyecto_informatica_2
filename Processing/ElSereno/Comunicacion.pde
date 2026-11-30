@@ -249,11 +249,14 @@ void guardarPaquete(Nodo nodo, long ahora, String secuencia,
   actualizarAlarmas(nodo);
 }
 
-// Compara las lecturas actuales con los límites y deja constancia de las transiciones.
+// Compara temperatura BMP180 con el límite de frío y humedad DHT con el de
+// humedad alta; registra los cambios de estado de esas alarmas en Processing.
+// La temperatura DHT se muestra y se guarda, pero no entra en estas alarmas.
 void actualizarAlarmas(Nodo nodo) {
   boolean sonar = false;
   if (numeroValido(nodo.temperaturaBmp)) {
-    // La alarma de frío se libera con medio grado de margen para evitar oscilaciones.
+    // Solo una temperatura BMP180 válida puede cambiar el estado de frío.
+    // La alarma se libera con medio grado de margen para evitar oscilaciones.
     boolean frio = nodo.frio ? nodo.temperaturaBmp < limiteFrio + 0.5f
                             : nodo.temperaturaBmp <= limiteFrio;
     if (frio != nodo.frio) {
@@ -265,6 +268,7 @@ void actualizarAlarmas(Nodo nodo) {
     }
   }
   if (numeroValido(nodo.humedad)) {
+    // Solo una humedad DHT válida puede cambiar el estado de humedad alta.
     boolean alta = nodo.humedad >= limiteHumedad;
     if (alta != nodo.humedadAlta) {
       nodo.humedadAlta = alta;

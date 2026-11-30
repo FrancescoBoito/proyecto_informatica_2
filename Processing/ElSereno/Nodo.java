@@ -48,9 +48,11 @@ final class Nodo {
         enLinea = true;
     }
 
-    // TP9 - Cálculo numérico: integración de Euler con la muestra anterior.
+    // TP9 - Cálculo numérico: integra temperatura BMP180, no temperatura DHT.
+    // La temperatura DHT se conserva para mostrarla y guardarla.
+    // Usa integración de Euler con la muestra BMP180 anterior.
     // Si el límite es 0 °C y la muestra anterior fue -2 °C, hubo 2 °C de frío.
-    // Si pasan 3 minutos hasta la muestra siguiente, se suman 2 × 3 = 6 °C·min.
+    // Si pasan 6 segundos (0,1 minutos), se suman 2 × 0,1 = 0,2 °C·min.
     // Fórmula: aporte = max(0, límite - anterior) × intervaloMs / 60000.
     // Dividimos por 60000 para convertir milisegundos en minutos.
     // Es una aproximación: supone que la temperatura anterior se mantuvo
@@ -58,13 +60,20 @@ final class Nodo {
     // double da más precisión al total acumulado; static indica que el cálculo
     // no usa campos del objeto y puede llamarse desde cualquier Nodo.
     static double integrarFrio(float anterior, float actual, float limite, long intervaloMs) {
-        // Una lectura faltante, un tiempo inválido o una pausa de 15 s o más
-        // no representan un tramo continuo y aportan cero.
+        // Comprueba que ambas temperaturas BMP180 sean números utilizables:
+        // la anterior da el frío del tramo y la actual comprueba que el otro
+        // extremo del tramo también tiene una lectura disponible.
+        // Un intervalo de cero o negativo no tiene duración válida; uno de
+        // 15 s o más se descarta porque ya no se considera una lectura seguida.
+        // En cualquiera de esos casos el tramo aporta cero al acumulado.
         if (!Float.isFinite(anterior) || !Float.isFinite(actual) ||
             intervaloMs <= 0 || intervaloMs >= VIGENCIA_MS) return 0;
-        // Math.max es Java: si no hubo frío, el aporte queda en cero.
+        // Math.max deja el aporte en cero si la muestra anterior no estaba
+        // por debajo del límite, aunque ambas lecturas y el tiempo sean válidos.
         return Math.max(0.0, limite - anterior) * intervaloMs / 60000.0;
     }
+
+    // solo suma frio con datos validos y dentro de 15 segundos, si no es confiable no suma
 
     // Si el usuario cambia el límite, descartamos solo el tramo en curso:
     // no sabemos qué parte ocurrió con el límite viejo y cuál con el nuevo.

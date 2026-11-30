@@ -205,7 +205,9 @@ void mostrarPantalla(uint32_t ahora) {
         // Pantalla 0: temperaturas BMP180 recientes de ambos nodos.
         arriba = "N1:" + String(ok1 ? cifra(mediciones[0].getTemperaturaBmp()) : "--") +
                  " N2:" + String(ok2 ? cifra(mediciones[1].getTemperaturaBmp()) : "--");
-        // El aviso local usa 2 °C fijos, independientes del límite enviado por la PC.
+        // El texto ALERTA HELADA aparece en el resumen si algún BMP180 tiene
+        // temperatura válida, reciente y de 2 °C o menos. No usa el DHT ni el
+        // límite enviado por la PC; tampoco activa el sonido de Processing.
         // isfinite impide comparar un NAN procedente de un sensor ausente.
         bool helada1 = ok1 && isfinite(mediciones[0].getTemperaturaBmp()) &&
                        mediciones[0].getTemperaturaBmp() <= ALERTA_HELADA_C;

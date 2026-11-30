@@ -65,6 +65,7 @@ public void setup() {
 
 // draw() es llamado repetidamente por Processing; cada vuelta atiende datos,
 // comprueba plazos y vuelve a dibujar el panel.
+// papel similar al de loop
 public void draw() {
   leerSerie();
   vigilarEnlaces(relojMs());

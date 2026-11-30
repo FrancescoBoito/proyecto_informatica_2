@@ -239,7 +239,7 @@ Si falla un nodo, la base registra el error y sigue consultando al otro. La nave
 
 | Pantalla | Qué muestra |
 |---|---|
-| **0. Resumen** | Temperaturas BMP180 de ambos nodos y estado LoRa. Si hay temperatura ≤ 2 °C vigente, muestra `ALERTA HELADA` |
+| **0. Resumen** | Temperaturas BMP180 de ambos nodos y estado LoRa. Si al menos un BMP180 tiene una lectura válida y reciente ≤ 2 °C, muestra `ALERTA HELADA` |
 | **1. Nodo 1** | Alterna cada 4 s entre temperatura DHT/humedad y temperatura BMP180/presión |
 | **2. Nodo 2** | Igual que la anterior, pero para el segundo nodo |
 | **3. Diagnóstico** | Resultado de los turnos, errores, RSSI y temperaturas mínimas y máximas desde el encendido |
@@ -262,7 +262,7 @@ N1:OK N2:ERR
 Errores:0/2
 ```
 
-Si una lectura tiene más de 15 segundos, el LCD la marca como desactualizada o muestra `--`. Las temperaturas antiguas no generan un aviso nuevo de helada. En el resumen, `LoRa OK 2/2` indica el resultado de radio aunque alguna cifra aparezca como `--` por falta de una medición reciente.
+Desde los 15 segundos sin una lectura nueva, el LCD la marca como desactualizada o muestra `--`. En el resumen, `ALERTA HELADA` aparece mientras al menos una temperatura BMP180 válida y reciente sea ≤ 2 °C; tiene prioridad sobre los mensajes de enlace. Si ninguna cumple esa condición, la segunda fila muestra `Esperando nodos`, `LoRa OK 2/2` o `FALLA COMUNIC.` según los turnos de radio. La temperatura DHT no participa en este aviso. `LoRa OK 2/2` indica el resultado de radio aunque alguna cifra aparezca como `--` por falta de una medición reciente.
 
 ### 5.5 LEDs de comunicaciones (nuevo en V4.1)
 
@@ -342,13 +342,14 @@ La base arma la línea serie con `snprintf` dentro de `Medicion::prepararLinea()
 |---|---|---|---|
 | **Frío / helada de Processing** | Temperatura ≤ límite configurado | Temperatura ≥ límite + 0,5 °C | BMP180 |
 | **Humedad alta de Processing** | Humedad ≥ límite configurado | Humedad por debajo del límite | DHT |
-| **Aviso local del LCD** | BMP180 reciente ≤ 2,0 °C | Lectura reciente por encima de 2,0 °C o lectura vencida | BMP180 |
+| **Aviso local del LCD** | Algún BMP180 válido y reciente ≤ 2,0 °C | Ningún BMP180 válido y reciente ≤ 2,0 °C | BMP180 |
 
 - Valores iniciales de Processing: frío **0,0 °C** y humedad **90 %**.
 - Límites aceptados por USB: frío entre −40 y 85 °C; humedad entre 0 y 100 %.
 - El margen de 0,5 °C de la alarma original evita oscilaciones.
 - Las alarmas meteorológicas siguen apareciendo en Processing, con eventos CSV y pitido de 880 Hz.
-- **El aviso local de 2 °C es independiente del límite configurable por Processing**. Permite advertir un posible riesgo antes de llegar a 0 °C.
+- La temperatura DHT se muestra en el panel y el LCD, y se registra en `mediciones.csv`; no se usa para la alerta de frío de Processing ni para el frío acumulado de TP9. La humedad DHT sí se usa para la alerta de humedad alta.
+- **El aviso local de 2 °C es independiente del límite configurable por Processing**: es un texto en el resumen del LCD, no un pitido ni un evento de alarma de Processing. Permite advertir un posible riesgo antes de llegar a 0 °C.
 
 ### Frío acumulado (°C·min)
 
@@ -366,10 +367,14 @@ intervalo de 6 segundos (0,1 minutos), el aporte es 0,2 °C·min. El valor apare
 tarjeta de cada nodo y en la columna `frio_c_min` del CSV. No activa una alarma
 nueva: las alarmas existentes siguen usando las lecturas instantáneas.
 
-El método aproxima el intervalo con la temperatura del comienzo. Solo se suma
-si las dos lecturas BMP180 son válidas; se descartan intervalos de 15 s o más,
-lecturas posteriores a una desconexión y el tramo que cruza un cambio de
-umbral. El acumulado se reinicia al cerrar Processing. Ver
+El método aproxima el intervalo con la temperatura BMP180 del comienzo.
+`integrarFrio()` comprueba que ambas temperaturas BMP180 sean números
+utilizables y que el tiempo transcurrido sea mayor que cero y menor que 15
+segundos. Si falta alguna temperatura, el tiempo no es válido o la pausa llega
+a 15 segundos, ese tramo aporta cero. También aporta cero si la temperatura
+anterior no estaba por debajo del límite. `Nodo.recibir()` omite el tramo
+después de una desconexión y el que cruza un cambio del límite de frío. El
+acumulado se reinicia al cerrar Processing. Ver
 `TP9_Calculo_Numerico.md` para la elección del método, las pruebas y sus límites.
 
 ---

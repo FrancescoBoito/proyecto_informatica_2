@@ -39,6 +39,7 @@ uint32_t inicioEspera = 0;
 // La secuencia se conserva como texto para devolverla tal como llegó.
 bool secuenciaValida(const String &texto) {
     if (texto.length() == 0 || texto.length() > 10) return false;
+    // el || singnifica "or"
     // El bucle recorre cada carácter; i++ pasa al siguiente después de cada vuelta.
     for (unsigned int i = 0; i < texto.length(); i++) {
         if (texto[i] < '0' || texto[i] > '9') return false;
@@ -76,8 +77,11 @@ void procesarTrama(const String &trama) {
         Lecturas datos = sensores.leer();
         // char[96] reserva espacio para el texto y su terminador; snprintf limita la escritura.
         char valores[96];
+        // usamos snprintf para construit la trama
         snprintf(valores, sizeof(valores), "%.1f|%.1f|%.1f|%.1f",
                  datos.temperaturaDht, datos.humedad, datos.temperaturaBmp, datos.presionHpa);
+        // Escribe las cuatro mediciones como texto en valores, separadas por |.
+        // sizeof(valores) limita la escritura al tamaño del arreglo para evitar desbordarlo.
         // DATOS conserva el número de la consulta para que la base lo reconozca.
         String respuesta = nombre + "|DATOS|" + secuencia + "|" + valores;
         // Primero se borra una espera anterior; solo se espera ACK si salió el nuevo DATOS.

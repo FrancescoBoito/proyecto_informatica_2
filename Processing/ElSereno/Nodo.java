@@ -23,6 +23,7 @@ final class Nodo {
 
     // Constructor Java: new Nodo(1) llama a este bloque. this.id distingue
     // el campo del objeto del parámetro que también se llama id.
+    // se llama igual q la clase y no tiene tipo de retorno, ni siquiera void
     Nodo(int id) {
         this.id = id;
     }

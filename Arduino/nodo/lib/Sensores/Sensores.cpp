@@ -5,6 +5,7 @@
 // Sensores:: indica que esta función pertenece a la clase. Los dos puntos inicializan
 // el objeto dht antes de entrar al cuerpo vacío del constructor.
 // El programa principal decide si esta placa tiene DHT11 o DHT22.
+// Inicializa el DHT con el pin y el tipo de sensor recibidos.
 Sensores::Sensores(uint8_t pinDht, uint8_t tipoDht) : dht(pinDht, tipoDht) {}
 
 // Prepara el DHT y el bus I²C donde está conectado el BMP180.

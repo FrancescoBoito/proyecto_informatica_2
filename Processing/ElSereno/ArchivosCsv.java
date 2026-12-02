@@ -200,6 +200,8 @@ final class ArchivosCsv {
     // Inserta una medición en el buffer circular de 120 posiciones.
     private void agregarReciente(String[] campos) {
 
+        // Similar a una cola FIFO: la medición más nueva reemplaza a la más vieja cuando el buffer se llena.
+
         // Guarda la nueva fila en el lugar señalado por "siguiente".
         // Si el buffer ya está lleno, reemplaza la fila más vieja.
         recientes[siguiente] = campos;

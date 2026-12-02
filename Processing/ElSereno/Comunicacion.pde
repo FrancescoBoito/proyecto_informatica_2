@@ -81,10 +81,15 @@ void procesarLinea(String linea, long ahora) {
   // || significa «o» y ! niega. Ocho campos: etiqueta, nodo, secuencia,
   // cuatro mediciones y RSSI. Las líneas de diagnóstico quedan fuera.
   if (campos.length != 8 || !campos[0].equals("SERENO")) return;
+
   // El ID se convierte a índice comprobando el tamaño real del arreglo.
-  // La secuencia mantiene el formato decimal de hasta diez dígitos.
   int indice = indiceNodo(campos[1]);
-  if (indice < 0 || !campos[2].matches("[0-9]{1,10}")) return;
+  if (indice < 0) return; // Nodo no reconocido.
+
+  // La secuencia debe tener entre 1 y 10 dígitos, sin letras ni signos.
+  boolean secuenciaValida = campos[2].matches("[0-9]{1,10}");
+  if (!secuenciaValida) return; // Secuencia mal formada.
+
   try {
     float tDht = leerNumero(campos[3]);
     float humedad = leerNumero(campos[4]);

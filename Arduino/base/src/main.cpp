@@ -10,6 +10,26 @@
 #include <string.h> 
 #include "Medicion.h"
 
+
+// filaLCD(): escribe una fila completa del LCD y borra los caracteres sobrantes.
+// terminarTurno(): registra el resultado del turno y vuelve a ENTRE_TURNOS.
+// actualizarLeds(): indica con verde o rojo el resultado del último turno de cada nodo.
+// leerBoton(): detecta pulsaciones cortas y largas, aplicando antirrebote.
+// datoReciente(): comprueba si la última medición del nodo tiene menos de 15 segundos.
+// cifra(): convierte una lectura a texto y muestra "--" si no es válida.
+// mostrarPantalla(): prepara y escribe la vista seleccionada en el LCD.
+// transmitir(): envía una trama LoRa y vuelve a poner la radio en recepción.
+// iniciarTurno(): elige el nodo, aumenta la secuencia y envía el POLL.
+// publicarMedicion(): agrega el ID del nodo a la línea SERENO y la envía por USB.
+// procesarRespuesta(): procesa DATOS u OK según la etapa y confirma la recepción con ACK.
+// aplicarComando(): valida CONFIG y actualiza los límites aceptados por la base.
+// leerUSB(): reúne caracteres hasta recibir un comando completo de Processing.
+// setup(): inicializa USB, botón, LEDs, LCD y radio LoRa.
+// leerBanderasLoRa(): consulta si el RA-02 recibió un paquete o detectó un error de CRC.
+// recibirRadio(): lee la trama LoRa, obtiene el RSSI y llama a procesarRespuesta().
+// loop(): avanza el turno y atiende radio, USB, botón, LEDs, LCD y estado de la base.
+
+
 // constexpr fija pines y plazos al compilar; uint32_t es un entero sin signo de 32 bits.
 // Los plazos se expresan en milisegundos para compararlos con millis().
 
